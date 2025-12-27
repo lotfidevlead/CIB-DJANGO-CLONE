@@ -74,10 +74,14 @@ class Serializer(base.Serializer):
 
                 def queryset_iterator(obj, field):
                     attr = getattr(obj, field.name)
+                    qs = attr.all()
+                    model = field.remote_field.model
+                    if not qs.ordered:
+                        qs = qs.order_by(model._meta.pk.name)
                     chunk_size = (
                         2000 if getattr(attr, "prefetch_cache_name", None) else None
                     )
-                    return attr.iterator(chunk_size)
+                    return qs.iterator(chunk_size=chunk_size)
 
             else:
 
