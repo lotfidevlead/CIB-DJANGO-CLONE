@@ -11,7 +11,7 @@ from django.test import SimpleTestCase, TestCase, TransactionTestCase
 from django.test.utils import isolate_apps
 from django.utils.translation import gettext_lazy, override
 
-from .models import Score
+from .models import Article, Author, CategoryMetaData, Score
 from .tests import SerializersTestBase, SerializersTransactionTestBase
 
 
@@ -273,6 +273,39 @@ class JsonSerializerTestCase(SerializersTestBase, TestCase):
         expected = "(serializers.m2mdata:pk=1) field_value was 'None'"
         with self.assertRaisesMessage(DeserializationError, expected):
             next(serializers.deserialize("json", test_string, ignore=False))
+
+    def test_m2m_natural_key_ordering(self):
+        """
+        Regression test for ticket #36750.
+        Ensure M2M relations with natural keys are
+        serialized in a deterministic order (by PK)
+        when the model does not have a default ordering.
+        """
+        original_ordering = CategoryMetaData._meta.ordering
+        CategoryMetaData._meta.ordering = []
+        try:
+            t1 = CategoryMetaData.objects.create(
+                kind="z_last", name="meta1", value="val1"
+            )
+            t2 = CategoryMetaData.objects.create(
+                kind="a_first", name="meta2", value="val2"
+            )
+            author = Author.objects.create(name="Test Author")
+            article = Article.objects.create(
+                headline="Regression Test",
+                pub_date=datetime.datetime(2025, 1, 1),
+                author=author,
+            )
+            article.meta_data.add(t1, t2)
+            s = serializers.json.Serializer()
+            output = s.serialize([article], use_natural_foreign_keys=True)
+            data = json.loads(output)
+            m2m_data = data[0]["fields"]["meta_data"]
+
+            self.assertEqual(m2m_data, [list(t1.natural_key()), list(t2.natural_key())])
+
+        finally:
+            CategoryMetaData._meta.ordering = original_ordering
 
 
 class JsonSerializerTransactionTestCase(
