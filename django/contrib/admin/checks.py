@@ -236,6 +236,8 @@ class BaseModelAdminChecks:
                     id="admin.E038",
                 )
             try:
+                if isinstance(field.remote_field.model, str):
+                    raise NotRegistered
                 related_admin = obj.admin_site.get_model_admin(field.remote_field.model)
             except NotRegistered:
                 return [
@@ -243,7 +245,13 @@ class BaseModelAdminChecks:
                         'An admin for model "%s" has to be registered '
                         "to be referenced by %s.autocomplete_fields."
                         % (
-                            field.remote_field.model.__name__,
+                            # Handle field.remote_field.model defined either
+                            # as a string or a model class
+                            getattr(
+                                field.remote_field.model,
+                                "__name__",
+                                field.remote_field.model,
+                            ),
                             type(obj).__name__,
                         ),
                         obj=obj.__class__,
